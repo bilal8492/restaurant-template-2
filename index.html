@@ -216,23 +216,72 @@
         <div id="caption"></div>
     </div>
 
-    <!-- Shopping Cart Modal -->
-    <div id="cartModal" class="modal cart-modal">
-        <div class="modal-content cart-modal-content">
-            <span class="close">&times;</span>
-            <h2>Shopping Cart</h2>
+    <!-- Shopping Cart Side Panel (Drawer) -->
+    <div id="cartPanel" class="cart-panel">
+        <div class="cart-panel-header">
+            <h2>Your Order</h2>
+            <button class="cart-panel-close" id="cartPanelClose">&times;</button>
+        </div>
+        
+        <div class="cart-panel-body">
             <div id="cartItems" class="cart-items">
                 <!-- Cart items will be displayed here -->
             </div>
-            <div class="cart-summary">
-                <div class="cart-total">
-                    <span>Total:</span>
-                    <span id="cartTotal">0</span>
+            
+            <!-- Bill Breakdown Section -->
+            <div class="bill-breakdown">
+                <div class="bill-line">
+                    <span>Subtotal:</span>
+                    <span id="billSubtotal">₹0</span>
                 </div>
-                <button id="checkoutBtn" class="checkout-btn">Proceed to Order on WhatsApp</button>
+                <div id="gstLine" class="bill-line gst-line" style="display: none;">
+                    <span>GST (5%):</span>
+                    <span id="billGST">₹0</span>
+                </div>
+                <div class="bill-line bill-total">
+                    <span>Total:</span>
+                    <span id="cartTotal">₹0</span>
+                </div>
+            </div>
+            
+            <!-- Delivery Options -->
+            <div class="delivery-options">
+                <label class="delivery-option">
+                    <input type="radio" name="deliveryType" value="dineIn" checked>
+                    <span class="radio-label">
+                        <i class="fas fa-utensils"></i>
+                        Dine In
+                    </span>
+                </label>
+                <label class="delivery-option">
+                    <input type="radio" name="deliveryType" value="homeDelivery">
+                    <span class="radio-label">
+                        <i class="fas fa-motorcycle"></i>
+                        Home Delivery
+                    </span>
+                </label>
+            </div>
+            
+            <!-- Address Input (Hidden by default) -->
+            <div id="addressSection" class="address-section" style="display: none;">
+                <label for="deliveryAddress">Delivery Address *</label>
+                <textarea 
+                    id="deliveryAddress" 
+                    class="address-input" 
+                    placeholder="Enter your delivery address (e.g., Apt. 123, Main Street, City, Zip)"
+                    rows="3"
+                ></textarea>
+                <small id="addressError" class="error-message"></small>
             </div>
         </div>
+        
+        <div class="cart-panel-footer">
+            <button id="checkoutBtn" class="checkout-btn">Proceed to Order on WhatsApp</button>
+        </div>
     </div>
+
+    <!-- Cart Panel Overlay -->
+    <div id="cartPanelOverlay" class="cart-panel-overlay"></div>
 
     <script src="script.js"></script>
 </body>

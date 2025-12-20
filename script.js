@@ -5,6 +5,9 @@
 let restaurantData = null;
 let allMenuItems = [];
 let cart = JSON.parse(localStorage.getItem('restaurantCart')) || [];
+let userDeliveryType = localStorage.getItem('deliveryType') || 'dineIn';
+let userAddress = localStorage.getItem('userAddress') || '';
+let cartPanelOpen = false;
 
 // ==========================================
 // FETCH AND LOAD DATA FROM JSON
@@ -25,6 +28,7 @@ async function loadData() {
         initializeGallery();
         initializeContact();
         initializeSocialMedia();
+        initializeDeliveryOptions();
     } catch (error) {
         console.error('Error loading data:', error);
         alert('Failed to load restaurant data. Please ensure data.json is in the correct location.');
@@ -110,41 +114,55 @@ function displayMenuItems(items) {
         const menuItem = document.createElement('div');
         menuItem.className = 'menu-item';
         menuItem.style.animationDelay = `${index * 0.1}s`;
+        
+        const cartItem = cart.find(c => c.name === item.name);
+        const isInCart = !!cartItem;
+        const quantity = cartItem ? cartItem.quantity : 0;
+        
         menuItem.innerHTML = `
             <div class="menu-item-image">
-                <img src="${item.image}" alt="${item.name}"  onerror="this.src='https://plus.unsplash.com/premium_photo-1673108852141-e8c3c22a4a22?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MXx8Zm9vZHxlbnwwfHwwfHx8MA%3D%3D'">
+                <img src="${item.image}" alt="${item.name}" onerror="this.src='https://plus.unsplash.com/premium_photo-1673108852141-e8c3c22a4a22?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MXx8Zm9vZHxlbnwwfHwwfHx8MA%3D%3D'">
+                ${isInCart ? '<div class="item-in-cart-badge">✓ In Cart</div>' : ''}
             </div>
             <div class="menu-item-content">
-                <h3 class="menu-item-name">${item.name}</h3>
+                <h4 class="menu-item-name">${item.name}</h4>
                 <p class="menu-item-description">${item.description}</p>
                 <div class="menu-item-footer">
-                    <p class="menu-item-price">${item.price}</p>
-                    <button class="add-to-cart-btn" data-item='${JSON.stringify(item)}'>
-                        <i class="fas fa-plus"></i> Add
-                    </button>
+                    <span class="menu-item-price">${item.price}</span>
+                    <div class="menu-item-controls">
+                        ${isInCart ? `
+                            <div class="quantity-control">
+                                <button class="qty-btn qty-minus" data-item="${item.name}">−</button>
+                                <span class="qty-display">${quantity}</span>
+                                <button class="qty-btn qty-plus" data-item="${item.name}">+</button>
+                            </div>
+                        ` : `
+                            <button class="add-to-cart-btn" data-item="${item.name}">
+                                <i class="fas fa-plus"></i> Add
+                            </button>
+                        `}
+                    </div>
                 </div>
             </div>
         `;
+        
         menuContainer.appendChild(menuItem);
     });
+    
+    attachMenuItemListeners();
 }
 
 function filterMenu(category) {
     // Update active button
-    document.querySelectorAll('.category-btn').forEach(btn => {
-        btn.classList.remove('active');
-    });
+    document.querySelectorAll('.category-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelector(`.category-btn[data-category="${category}"]`).classList.add('active');
     
     // Filter and display items
     if (category === 'all') {
         displayMenuItems(allMenuItems);
     } else {
-        const filteredItems = allMenuItems.filter(item => item.category === category);
-        displayMenuItems(filteredItems);
+        displayMenuItems(allMenuItems.filter(item => item.category === category));
     }
-    
-    attachAddToCartListeners();
 }
 
 // ==========================================
@@ -154,14 +172,13 @@ function filterMenu(category) {
 function setupSearch() {
     const searchInput = document.getElementById('menuSearch');
     if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            const searchTerm = e.target.value.toLowerCase();
+        searchInput.addEventListener('keyup', (e) => {
+            const query = e.target.value.toLowerCase();
             const filtered = allMenuItems.filter(item =>
-                item.name.toLowerCase().includes(searchTerm) ||
-                item.description.toLowerCase().includes(searchTerm)
+                item.name.toLowerCase().includes(query) ||
+                item.description.toLowerCase().includes(query)
             );
             displayMenuItems(filtered);
-            attachAddToCartListeners();
         });
     }
 }
@@ -170,12 +187,25 @@ function setupSearch() {
 // SHOPPING CART FUNCTIONALITY
 // ==========================================
 
-function attachAddToCartListeners() {
-    const addToCartBtns = document.querySelectorAll('.add-to-cart-btn');
-    addToCartBtns.forEach(btn => {
+function attachMenuItemListeners() {
+    // Add to cart buttons
+    document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
-            const item = JSON.parse(btn.getAttribute('data-item'));
+            const itemName = btn.getAttribute('data-item');
+            const item = allMenuItems.find(i => i.name === itemName);
             addToCart(item, btn);
+        });
+    });
+    
+    // Quantity buttons
+    document.querySelectorAll('.qty-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const itemName = btn.getAttribute('data-item');
+            if (btn.classList.contains('qty-plus')) {
+                updateCartQuantity(itemName, 1);
+            } else {
+                updateCartQuantity(itemName, -1);
+            }
         });
     });
 }
@@ -186,11 +216,17 @@ function addToCart(item, btnElement) {
     if (existingItem) {
         existingItem.quantity += 1;
     } else {
-        cart.push({ ...item, quantity: 1 });
+        cart.push({
+            name: item.name,
+            price: item.price,
+            quantity: 1,
+            category: item.category
+        });
     }
     
     saveCart();
     updateCartUI();
+    updateMenuDisplay();
     showCartNotification(item.name);
     animateCartIcon();
     if (btnElement) {
@@ -202,14 +238,20 @@ function removeFromCart(itemName) {
     cart = cart.filter(item => item.name !== itemName);
     saveCart();
     updateCartUI();
+    updateMenuDisplay();
 }
 
-function updateCartQuantity(itemName, quantity) {
+function updateCartQuantity(itemName, change) {
     const item = cart.find(cartItem => cartItem.name === itemName);
     if (item) {
-        item.quantity = Math.max(1, quantity);
-        saveCart();
-        updateCartUI();
+        item.quantity += change;
+        if (item.quantity <= 0) {
+            removeFromCart(itemName);
+        } else {
+            saveCart();
+            updateCartUI();
+            updateMenuDisplay();
+        }
     }
 }
 
@@ -217,79 +259,154 @@ function saveCart() {
     localStorage.setItem('restaurantCart', JSON.stringify(cart));
 }
 
+function getPriceValue(priceString) {
+    return parseFloat(priceString.replace(/[^\d.-]/g, ''));
+}
+
+function calculateSubtotal() {
+    return cart.reduce((sum, item) => sum + (getPriceValue(item.price) * item.quantity), 0);
+}
+
+function calculateGST(subtotal) {
+    if (restaurantData && restaurantData.restaurant.isGSTEnabled) {
+        return subtotal * 0.05; // 5% GST
+    }
+    return 0;
+}
+
 function updateCartUI() {
     const cartCount = document.getElementById('cartCount');
     const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
     cartCount.textContent = totalItems;
     
-    // Update cart modal
+    // Update cart panel items
     const cartItemsContainer = document.getElementById('cartItems');
-    const cartTotal = document.getElementById('cartTotal');
     
     if (cart.length === 0) {
-        cartItemsContainer.innerHTML = '<p class="empty-cart">Your cart is empty</p>';
-        cartTotal.textContent = '₹0';
-        return;
+        cartItemsContainer.innerHTML = '<div style="text-align: center; color: #999; padding: 2rem;">Your cart is empty</div>';
+    } else {
+        cartItemsContainer.innerHTML = cart.map(item => {
+            const price = getPriceValue(item.price);
+            const itemTotal = (price * item.quantity).toFixed(2);
+            return `
+                <div class="cart-item">
+                    <div class="cart-item-info">
+                        <div class="cart-item-name">${item.name}</div>
+                        <div class="cart-item-details">
+                            ${item.price} × ${item.quantity}
+                        </div>
+                    </div>
+                    <div class="cart-item-actions">
+                        <span class="cart-item-total">₹${itemTotal}</span>
+                        <button class="cart-item-remove" data-item="${item.name}" title="Remove">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
     }
     
-    cartItemsContainer.innerHTML = cart.map(item => {
-        const priceNum = parseInt(item.price.replace('₹', ''));
-        const itemTotal = priceNum * item.quantity;
-        return `
-            <div class="cart-item">
-                <div class="cart-item-info">
-                    <h4>${item.name}</h4>
-                    <p class="cart-item-price">${item.price} x ${item.quantity} = ₹${itemTotal}</p>
-                </div>
-                <div class="cart-item-controls">
-                    <button class="qty-btn" onclick="updateCartQuantity('${item.name}', ${item.quantity - 1})">-</button>
-                    <span class="qty-display">${item.quantity}</span>
-                    <button class="qty-btn" onclick="updateCartQuantity('${item.name}', ${item.quantity + 1})">+</button>
-                    <button class="remove-btn" onclick="removeFromCart('${item.name}')">
-                        <i class="fas fa-trash"></i>
-                    </button>
-                </div>
-            </div>
-        `;
-    }).join('');
+    // Attach remove listeners
+    document.querySelectorAll('.cart-item-remove').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const itemName = btn.getAttribute('data-item');
+            removeFromCart(itemName);
+        });
+    });
     
-    // Calculate total
-    const total = cart.reduce((sum, item) => {
-        const priceNum = parseInt(item.price.replace('₹', ''));
-        return sum + (priceNum * item.quantity);
-    }, 0);
-    cartTotal.textContent = '₹' + total;
+    // Calculate and display totals
+    const subtotal = calculateSubtotal();
+    const gst = calculateGST(subtotal);
+    const total = subtotal + gst;
+    
+    document.getElementById('billSubtotal').textContent = '₹' + subtotal.toFixed(2);
+    document.getElementById('cartTotal').textContent = '₹' + total.toFixed(2);
+    
+    // Show/hide GST line based on configuration
+    const gstLine = document.getElementById('gstLine');
+    if (restaurantData && restaurantData.restaurant.isGSTEnabled) {
+        gstLine.style.display = 'flex';
+        document.getElementById('billGST').textContent = '₹' + gst.toFixed(2);
+    } else {
+        gstLine.style.display = 'none';
+    }
+}
+
+function updateMenuDisplay() {
+    // Refresh menu items to update visual state
+    const currentCategory = document.querySelector('.category-btn.active').getAttribute('data-category');
+    filterMenu(currentCategory);
 }
 
 function sendOrderToWhatsApp() {
     if (cart.length === 0) {
-        alert('Your cart is empty!');
+        alert('Your cart is empty. Please add items before ordering.');
         return;
     }
     
-    const restaurantPhone = restaurantData.restaurant.phone.replace(/[^\d]/g, '');
-    let message = `*Order from ${restaurantData.restaurant.name}*\n\n`;
-    message += `*Items:*\n`;
+    const deliveryType = document.querySelector('input[name="deliveryType"]:checked').value;
+    const address = document.getElementById('deliveryAddress').value.trim();
     
-    let total = 0;
+    // Validate address if home delivery is selected
+    if (deliveryType === 'homeDelivery' && !address) {
+        showAddressError('Please enter your delivery address');
+        return;
+    }
+    
+    // Save preferences to localStorage
+    localStorage.setItem('deliveryType', deliveryType);
+    if (address) {
+        localStorage.setItem('userAddress', address);
+    }
+    
+    const restaurantPhone = restaurantData.restaurant.phone.replace(/[^\d]/g, '');
+    
+    let message = `*Order from ${restaurantData.restaurant.name}*\n\n`;
+    message += `*Delivery Type:* ${deliveryType === 'dineIn' ? 'Dine In' : 'Home Delivery'}\n`;
+    
+    if (deliveryType === 'homeDelivery' && address) {
+        message += `*Delivery Address:*\n${address}\n\n`;
+    }
+    
+    message += `*Items Ordered:*\n`;
+    
+    let subtotal = 0;
     cart.forEach(item => {
-        const priceNum = parseInt(item.price.replace('₹', ''));
-        const itemTotal = priceNum * item.quantity;
-        total += itemTotal;
-        message += `• ${item.name} x${item.quantity} = ₹${itemTotal}\n`;
+        const price = getPriceValue(item.price);
+        const itemTotal = price * item.quantity;
+        subtotal += itemTotal;
+        message += `• ${item.name} × ${item.quantity} = ₹${itemTotal.toFixed(2)}\n`;
     });
     
-    message += `\n*Total Amount: ₹${total}*\n\n`;
-    message += `Please confirm this order. Thank you!`;
+    const gst = calculateGST(subtotal);
+    const total = subtotal + gst;
+    
+    message += `\n*Bill Summary:*\n`;
+    message += `Subtotal: ₹${subtotal.toFixed(2)}\n`;
+    
+    if (restaurantData.restaurant.isGSTEnabled) {
+        message += `GST (5%): ₹${gst.toFixed(2)}\n`;
+    }
+    
+    message += `*Total Amount: ₹${total.toFixed(2)}*\n\n`;
+    message += `Thank you for your order! We look forward to serving you.`;
     
     const whatsappURL = `https://wa.me/${restaurantPhone}?text=${encodeURIComponent(message)}`;
     window.open(whatsappURL, '_blank');
+    
+    // Clear cart after successful order
+    cart = [];
+    saveCart();
+    updateCartUI();
+    updateMenuDisplay();
+    closeCartPanel();
 }
 
-function showCartNotification() {
+function showCartNotification(itemName) {
     const notification = document.createElement('div');
     notification.className = 'cart-notification';
-    notification.innerHTML = '<i class="fas fa-check"></i> Added to cart!';
+    notification.innerHTML = `<i class="fas fa-check"></i> ${itemName} added to cart!`;
     document.body.appendChild(notification);
     
     setTimeout(() => {
@@ -298,8 +415,77 @@ function showCartNotification() {
     
     setTimeout(() => {
         notification.classList.remove('show');
-        setTimeout(() => notification.remove(), 400);
+        setTimeout(() => {
+            notification.remove();
+        }, 300);
     }, 3000);
+}
+
+function showAddressError(message) {
+    const errorElement = document.getElementById('addressError');
+    errorElement.textContent = message;
+    errorElement.style.display = 'block';
+    setTimeout(() => {
+        errorElement.style.display = 'none';
+    }, 4000);
+}
+
+// ==========================================
+// CART PANEL FUNCTIONALITY
+// ==========================================
+
+function openCartPanel() {
+    const cartPanel = document.getElementById('cartPanel');
+    const overlay = document.getElementById('cartPanelOverlay');
+    cartPanel.classList.add('open');
+    overlay.classList.add('open');
+    cartPanelOpen = true;
+    document.body.style.overflow = 'hidden';
+}
+
+function closeCartPanel() {
+    const cartPanel = document.getElementById('cartPanel');
+    const overlay = document.getElementById('cartPanelOverlay');
+    cartPanel.classList.remove('open');
+    overlay.classList.remove('open');
+    cartPanelOpen = false;
+    document.body.style.overflow = 'auto';
+}
+
+// ==========================================
+// DELIVERY OPTIONS FUNCTIONALITY
+// ==========================================
+
+function initializeDeliveryOptions() {
+    const deliveryRadios = document.querySelectorAll('input[name="deliveryType"]');
+    const addressSection = document.getElementById('addressSection');
+    
+    // Restore saved delivery type
+    const savedDeliveryType = localStorage.getItem('deliveryType') || 'dineIn';
+    document.querySelector(`input[name="deliveryType"][value="${savedDeliveryType}"]`).checked = true;
+    
+    // Restore saved address
+    const savedAddress = localStorage.getItem('userAddress') || '';
+    if (savedAddress) {
+        document.getElementById('deliveryAddress').value = savedAddress;
+    }
+    
+    // Show/hide address section based on delivery type
+    if (savedDeliveryType === 'homeDelivery') {
+        addressSection.style.display = 'block';
+    }
+    
+    deliveryRadios.forEach(radio => {
+        radio.addEventListener('change', (e) => {
+            if (e.target.value === 'homeDelivery') {
+                addressSection.style.display = 'block';
+                document.getElementById('deliveryAddress').focus();
+            } else {
+                addressSection.style.display = 'none';
+                document.getElementById('addressError').style.display = 'none';
+            }
+        });
+    });
 }
 
 // ==========================================
@@ -469,38 +655,39 @@ function setupNavigation() {
 
 function setupModal() {
     const imageModal = document.getElementById('imageModal');
-    const cartModal = document.getElementById('cartModal');
     const closeButtons = document.querySelectorAll('.modal .close');
     const cartIcon = document.getElementById('cartIcon');
     const checkoutBtn = document.getElementById('checkoutBtn');
+    const cartPanelClose = document.getElementById('cartPanelClose');
+    const cartPanelOverlay = document.getElementById('cartPanelOverlay');
     
     closeButtons.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.target.closest('.modal').style.display = 'none';
-        });
+        btn.addEventListener('click', closeImageModal);
     });
     
-    cartIcon.addEventListener('click', () => {
-        cartModal.style.display = 'block';
-        updateCartUI();
+    cartIcon.addEventListener('click', (e) => {
+        e.preventDefault();
+        openCartPanel();
     });
+    
+    cartPanelClose.addEventListener('click', closeCartPanel);
+    cartPanelOverlay.addEventListener('click', closeCartPanel);
     
     checkoutBtn.addEventListener('click', sendOrderToWhatsApp);
     
     window.addEventListener('click', (event) => {
         if (event.target === imageModal) {
-            imageModal.style.display = 'none';
-        }
-        if (event.target === cartModal) {
-            cartModal.style.display = 'none';
+            closeImageModal();
         }
     });
     
-    // Close modal on Escape key
+    // Close modals on Escape key
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
-            imageModal.style.display = 'none';
-            cartModal.style.display = 'none';
+            closeImageModal();
+            if (cartPanelOpen) {
+                closeCartPanel();
+            }
         }
     });
 }
@@ -590,25 +777,12 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Load data from JSON
     loadData().then(() => {
-        console.log('Data loaded - setting up interactions');
-        
-        // Setup category filter after menu is initialized
-        setupCategoryFilter();
-        
-        // Setup search functionality
+        console.log('Data loaded - Starting menu setup');
         setupSearch();
-        
-        // Setup dark mode
         setupDarkMode();
-        
-        // Attach add to cart listeners
-        attachAddToCartListeners();
-        
-        // Initialize cart UI
-        updateCartUI();
-        
-        // Setup scroll animations
+        setupCategoryFilter();
         setupScrollAnimations();
+        updateCartUI();
     });
 });
 
