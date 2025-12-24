@@ -1,0 +1,36 @@
+/* Navbar Component Styles */
+.navbar {
+  background: #1a1f3a;
+  padding: 1.2rem 0;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.navContainer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.navLogo {
+  font-size: 1.8rem;
+  font-weight: bold;
+  color: #d4af37;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+.navMenu {
+  display: flex;
+  list-style: none;
+  gap: 2.5rem;
+}
+
+.navIcons {
+  display: flex;
+  gap: 1.5rem;
+}
